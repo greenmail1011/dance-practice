@@ -15,6 +15,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC",system-ui,sans-serif}
 main{max-width:1000px;margin:0 auto;padding:16px max(4vw,12px) 40px}
 h1{font-size:22px;margin:4px 0 12px;font-weight:700}
+.stage:fullscreen{border-radius:0}
 .stage{position:relative;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
 #player,.stage iframe{position:absolute;inset:0;width:100%;height:100%}
 .stage.mirror iframe{transform:scaleX(-1)}
@@ -27,7 +28,9 @@ h1{font-size:22px;margin:4px 0 12px;font-weight:700}
 button{min-height:44px;min-width:56px;padding:0 14px;border:1px solid #3a322e;border-radius:8px;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
 button.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
 button:focus-visible,input:focus-visible{outline:3px solid #ffb59f;outline-offset:2px}
-input{min-height:44px;width:7.5em;padding:0 10px;border:1px solid #3a322e;border-radius:8px;background:var(--panel);color:var(--ink);font:16px/1 inherit;font-variant-numeric:tabular-nums}
+input[type=range]{flex:1 1 220px;width:auto;min-height:44px;padding:0;border:0;background:none;accent-color:var(--acc)}
+.slide output{align-self:center;font-weight:800;font-size:20px;color:var(--acc);font-variant-numeric:tabular-nums;width:3.6em;text-align:right}
+input:not([type=range]){min-height:44px;width:7.5em;padding:0 10px;border:1px solid #3a322e;border-radius:8px;background:var(--panel);color:var(--ink);font:16px/1 inherit;font-variant-numeric:tabular-nums}
 details{margin-top:22px;background:var(--panel);border-radius:10px;padding:12px 16px}
 summary{cursor:pointer;font-weight:700}
 #link{word-break:break-all;color:var(--mute);font-size:14px}
@@ -44,7 +47,8 @@ kbd{background:#000;border:1px solid #3a322e;border-radius:4px;padding:0 5px;fon
   <div class="mute" id="seg">循環段落：3:15 → 結尾</div>
 </div>
 
-<div class="row" id="speeds"><span>速度</span></div>
+<div class="row slide"><span>速度</span><button id="minus" aria-label="慢 0.05">−</button><input type="range" id="rate" min="0.25" max="1.5" step="0.05" aria-label="播放速度"><button id="plus" aria-label="快 0.05">＋</button><output id="rv">0.75×</output></div>
+<div class="row" id="speeds"><span></span></div>
 
 <div class="row">
   <span>段落</span>
@@ -61,6 +65,7 @@ kbd{background:#000;border:1px solid #3a322e;border-radius:4px;padding:0 5px;fon
   <button id="back">倒退 5 秒</button>
   <button id="play">播放 / 暫停</button>
   <button id="mirror">鏡像</button>
+  <button id="full">全螢幕</button>
 </div>
 
 <details>
@@ -69,7 +74,8 @@ kbd{background:#000;border:1px solid #3a322e;border-radius:4px;padding:0 5px;fon
   <div class="row"><input id="url" style="width:100%;max-width:520px" placeholder="https://www.youtube.com/watch?v=..."><button id="load">載入</button></div>
   <p id="link"></p>
   <button id="copy">複製連結</button>
-  <p class="mute">快捷鍵：<kbd>空白</kbd> 播放/暫停　<kbd>R</kbd> 回到開始　<kbd>←</kbd> 倒退 5 秒　<kbd>M</kbd> 鏡像　<kbd>1</kbd>–<kbd>5</kbd> 切換速度</p>
+  <p class="mute">畫質：網頁會自動要求最高畫質，但 YouTube 嵌入播放器有時會依視窗大小自己調整。如果畫質不夠，按「全螢幕」，或點影片右下角齒輪 →「畫質」選 1080p。</p>
+  <p class="mute">快捷鍵：<kbd>空白</kbd> 播放/暫停　<kbd>R</kbd> 回到開始　<kbd>←</kbd> 倒退 5 秒　<kbd>M</kbd> 鏡像　<kbd>F</kbd> 全螢幕　<kbd>1</kbd>–<kbd>5</kbd> 切換速度　<kbd>[</kbd> <kbd>]</kbd> 速度 −/＋ 0.05</p>
 </details>
 </main>
 
@@ -81,11 +87,14 @@ const toSec=t=>{t=String(t||'').trim();if(!t)return null;if(/^\d+(\.\d+)?$/.test
 const fmt=s=>{s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const st={v:q.get('v')||'rqvEyLbR2dU',a:toSec(q.get('a'))??195,b:toSec(q.get('b')),r:parseFloat(q.get('r'))||0.75,m:q.get('m')==='1'};
 const SPEEDS=[0.25,0.5,0.6,0.75,1];
+const clampR=x=>Math.round(Math.min(1.5,Math.max(0.25,x))*100)/100;
+st.r=clampR(st.r);
 let P=null,ready=false;
 
 $('speeds').insertAdjacentHTML('beforeend',SPEEDS.map(s=>`<button data-s="${s}">${s}×</button>`).join(''));
 function sync(){
   document.querySelectorAll('#speeds button').forEach(b=>b.classList.toggle('on',+b.dataset.s===st.r));
+  $('rate').value=st.r;$('rv').textContent=st.r+'×';
   $('mirror').classList.toggle('on',st.m);$('stage').classList.toggle('mirror',st.m);
   $('from').value=fmt(st.a);$('to').value=st.b!=null?fmt(st.b):'';
   $('seg').textContent='循環段落：'+fmt(st.a)+' → '+(st.b!=null?fmt(st.b):'結尾')+'　速度 '+st.r+'×';
@@ -96,19 +105,23 @@ function sync(){
   if(ready){try{P.setPlaybackRate(st.r)}catch(e){}}
 }
 function end(){const d=ready?P.getDuration():0;return st.b!=null?st.b:(d?d-0.4:Infinity)}
+function hq(){try{const l=P.getAvailableQualityLevels();P.setPlaybackQuality(l&&l[0]||'highres')}catch(e){}}
 function restart(){if(!ready)return;P.seekTo(st.a,true);P.playVideo()}
 
 window.onYouTubeIframeAPIReady=()=>{
-  P=new YT.Player('player',{videoId:st.v,playerVars:{start:Math.floor(st.a),rel:0,playsinline:1,modestbranding:1},
+  P=new YT.Player('player',{videoId:st.v,playerVars:{start:Math.floor(st.a),rel:0,playsinline:1,modestbranding:1,vq:'hd2160'},
     events:{
-      onReady:e=>{ready=true;P.setPlaybackRate(st.r);try{$('title').textContent=P.getVideoData().title||'動作練習播放器'}catch(_){}},
-      onStateChange:e=>{if(e.data===YT.PlayerState.ENDED)restart();if(e.data===YT.PlayerState.PLAYING&&P.getPlaybackRate()!==st.r)P.setPlaybackRate(st.r)},
-      onPlaybackRateChange:e=>{if(SPEEDS.includes(e.data)){st.r=e.data;sync()}}
+      onReady:e=>{ready=true;P.setPlaybackRate(st.r);hq();try{$('title').textContent=P.getVideoData().title||'動作練習播放器'}catch(_){}},
+      onStateChange:e=>{if(e.data===YT.PlayerState.ENDED)restart();if(e.data===YT.PlayerState.PLAYING){hq();if(P.getPlaybackRate()!==st.r)P.setPlaybackRate(st.r)}},
+      onPlaybackRateChange:e=>{}
     }});
 };
 setInterval(()=>{if(!ready)return;const t=P.getCurrentTime();$('now').innerHTML=fmt(t)+' <b>'+st.r+'×</b>';
-  if(P.getPlayerState()===1&&(t>=end()||t<st.a-1))restart()},200);
+  if(Math.abs(P.getPlaybackRate()-st.r)>0.01)P.setPlaybackRate(st.r);if(P.getPlayerState()===1&&(t>=end()||t<st.a-1))restart()},200);
 
+$('rate').addEventListener('input',e=>{st.r=clampR(+e.target.value);sync()});
+$('minus').onclick=()=>{st.r=clampR(st.r-0.05);sync()};
+$('plus').onclick=()=>{st.r=clampR(st.r+0.05);sync()};
 $('speeds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.r=+b.dataset.s;sync()});
 $('apply').onclick=()=>{const a=toSec($('from').value),b=toSec($('to').value);if(a!=null)st.a=a;st.b=(b!=null&&b>st.a)?b:null;sync();restart()};
 $('setA').onclick=()=>{if(!ready)return;st.a=Math.floor(P.getCurrentTime());if(st.b!=null&&st.b<=st.a)st.b=null;sync()};
@@ -116,6 +129,7 @@ $('setB').onclick=()=>{if(!ready)return;const t=Math.floor(P.getCurrentTime());i
 $('restart').onclick=restart;
 $('back').onclick=()=>{if(ready)P.seekTo(Math.max(st.a,P.getCurrentTime()-5),true)};
 $('play').onclick=()=>{if(!ready)return;P.getPlayerState()===1?P.pauseVideo():P.playVideo()};
+$('full').onclick=async()=>{const el=$('stage');try{document.fullscreenElement?await document.exitFullscreen():await (el.requestFullscreen||el.webkitRequestFullscreen).call(el)}catch(e){}};
 $('mirror').onclick=()=>{st.m=!st.m;sync()};
 $('load').onclick=()=>{const s=$('url').value.trim();const m=s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/)||s.match(/^([\w-]{11})$/);
   if(!m){$('url').value='';$('url').placeholder='看不懂這個網址，請貼 YouTube 影片網址';return}
@@ -123,7 +137,7 @@ $('load').onclick=()=>{const s=$('url').value.trim();const m=s.match(/(?:v=|yout
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('link').textContent);$('copy').textContent='已複製 ✓'}catch(e){$('copy').textContent='請手動選取上面的連結'}setTimeout(()=>$('copy').textContent='複製連結',2000)};
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();
   if(k===' '){e.preventDefault();$('play').click()}else if(k==='r')restart();else if(k==='arrowleft')$('back').click();
-  else if(k==='m')$('mirror').click();else if('12345'.includes(k)&&k){st.r=SPEEDS[+k-1];sync()}});
+  else if(k==='m')$('mirror').click();else if(k==='f')$('full').click();else if('12345'.includes(k)&&k){st.r=SPEEDS[+k-1];sync()}else if(k==='['||k==='-'){$('minus').click()}else if(k===']'||k==='='){$('plus').click()}});
 sync();
 }
 </script>
